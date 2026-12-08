@@ -1,11 +1,24 @@
 """Run with Python Playwright and Chromium. Set CHROMIUM_BIN for system Chromium."""
 import os
+from fractions import Fraction
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 URL = "http://blueprint.test/"
 HTML = (Path(__file__).resolve().parents[1] / "index.html").read_text()
+
+
+def fraction_input(value):
+    return f"{value.numerator}/{value.denominator}"
+
+
+def formatted_inches(value):
+    whole, remainder = divmod(value, 1)
+    if not remainder:
+        return str(whole)
+    fraction = fraction_input(remainder)
+    return f"{whole} {fraction}" if whole else fraction
 
 
 def verify(page):
@@ -93,6 +106,44 @@ def verify(page):
         reverse("0.125", "", f"Inches as fraction (approx): {plan} in")
     choose_rounding("1/16")
     reverse("7.96", "", "Inches as fraction (approx): 2 in")
+    # These neighbors are closer than floating point can distinguish at the tie.
+    # Check an interior midpoint and a carry midpoint at every increment.
+    delta = Fraction(1, 10**21)
+    for denominator in (1, 2, 4, 8, 16, 32):
+        choose_rounding("1" if denominator == 1 else f"1/{denominator}")
+        increment = Fraction(1, denominator)
+        choose_scale("0.1875,1")
+        for boundary in (4, 12):
+            plan_midpoint = (boundary - increment / 2) / 64
+            for offset, rounded in (
+                (-delta, boundary - increment),
+                (0, Fraction(boundary)),
+                (delta, Fraction(boundary)),
+            ):
+                feet, inches = divmod(rounded, 12)
+                forward(
+                    fraction_input(plan_midpoint + offset),
+                    f"{feet}′-{formatted_inches(inches)}″",
+                )
+
+        choose_scale("custom")
+        field("scaleInches").fill("3/7")
+        field("scaleFeet").fill("1")
+        for boundary in (Fraction(3), 3 + increment):
+            # At this scale each plan inch represents 28 real inches.
+            real_midpoint = (boundary - increment / 2) * 28
+            for offset, rounded in (
+                (-delta, boundary - increment),
+                (0, boundary),
+                (delta, boundary),
+            ):
+                feet, inches = divmod(real_midpoint + offset, 12)
+                reverse(
+                    str(feet),
+                    fraction_input(inches),
+                    f"Inches as fraction (approx): {formatted_inches(rounded)} in",
+                )
+
     expect(page.get_by_text("All scales are free, including custom scales.")).to_be_visible()
     assert page.locator("a[href*='stripe.com'], #restore").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")

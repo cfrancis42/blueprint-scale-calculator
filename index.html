@@ -330,29 +330,54 @@
   const scaleFeet = byId('scaleFeet');
   const rounding = byId('rounding');
 
+  // Keep the original numeric value for decimal output and an exact ratio
+  // for rounding. Converting the ratio through Number can move a midpoint.
   function parseMeasurement(value) {
     const input = value.trim();
     if (/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(input)) {
-      return Number(input);
+      const numeric = Number(input);
+      if (!Number.isFinite(numeric)) return null;
+      const [whole, fractional = ''] = input.split('.');
+      return {
+        numeric,
+        numerator: BigInt(whole + fractional),
+        denominator: 10n ** BigInt(fractional.length)
+      };
     }
 
     const fraction = input.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);
-    if (!fraction) return NaN;
+    if (!fraction) return null;
 
-    const whole = Number(fraction[1] ?? 0);
-    const numerator = Number(fraction[2]);
-    const denominator = Number(fraction[3]);
-    if (!Number.isFinite(denominator) || denominator === 0) return NaN;
-    return whole + numerator / denominator;
+    const whole = fraction[1] ?? '0';
+    const [, , numerator, denominator] = fraction;
+    const divisor = Number(denominator);
+    if (!Number.isFinite(divisor) || divisor === 0) return null;
+    const numeric = Number(whole) + Number(numerator) / divisor;
+    if (!Number.isFinite(numeric)) return null;
+    return {
+      numeric,
+      numerator: BigInt(whole) * BigInt(denominator) + BigInt(numerator),
+      denominator: BigInt(denominator)
+    };
   }
 
-  function getScaleFactor() {
+  function getScale() {
     const inches = parseMeasurement(scaleInches.value);
     const feet = parseMeasurement(scaleFeet.value);
-    if (!Number.isFinite(inches) || !Number.isFinite(feet) || inches <= 0 || feet <= 0) {
-      return NaN;
-    }
-    return feet / inches;
+    if (!inches || !feet || inches.numeric <= 0 || feet.numeric <= 0) return null;
+
+    const factor = feet.numeric / inches.numeric;
+    if (!Number.isFinite(factor) || factor <= 0) return null;
+    return {
+      factor,
+      numerator: feet.numerator * inches.denominator,
+      denominator: feet.denominator * inches.numerator
+    };
+  }
+
+  function roundTicks(numerator, denominator, incrementDenominator) {
+    const scaled = numerator * BigInt(incrementDenominator);
+    return Number((2n * scaled + denominator) / (2n * denominator));
   }
 
   function syncScaleInputs() {
@@ -387,23 +412,27 @@
 
   function convertPlanToReal() {
     const planInches = parseMeasurement(byId('planInches').value);
-    const factor = getScaleFactor();
+    const scale = getScale();
     const out = byId('outPlanToReal');
 
-    if (!Number.isFinite(planInches)) {
+    if (!planInches) {
       out.textContent = 'Please enter a valid plan measurement in inches.';
       return;
     }
-    if (!Number.isFinite(factor) || factor <= 0) {
+    if (!scale) {
       out.textContent = 'Please enter a valid scale.';
       return;
     }
 
-    const realFeet = planInches * factor;
+    const realFeet = planInches.numeric * scale.factor;
     const realInches = realFeet * 12;
     const denominator = roundingDenominator();
-    const ticks = Math.round(realInches * denominator);
-    if (!Number.isSafeInteger(ticks)) {
+    const ticks = roundTicks(
+      planInches.numerator * scale.numerator * 12n,
+      planInches.denominator * scale.denominator,
+      denominator
+    );
+    if (!Number.isFinite(realInches) || !Number.isSafeInteger(ticks)) {
       out.textContent = 'The result is too large for the selected rounding.';
       return;
     }
@@ -421,24 +450,30 @@
   function convertRealToPlan() {
     const feetInput = byId('realFeet').value.trim();
     const inchesInput = byId('realInches').value.trim();
-    const feet = feetInput ? parseMeasurement(feetInput) : 0;
-    const inches = inchesInput ? parseMeasurement(inchesInput) : 0;
-    const factor = getScaleFactor();
+    const zero = { numeric: 0, numerator: 0n, denominator: 1n };
+    const feet = feetInput ? parseMeasurement(feetInput) : zero;
+    const inches = inchesInput ? parseMeasurement(inchesInput) : zero;
+    const scale = getScale();
     const out = byId('outRealToPlan');
 
-    if ((!feetInput && !inchesInput) || !Number.isFinite(feet) || !Number.isFinite(inches)) {
+    if ((!feetInput && !inchesInput) || !feet || !inches) {
       out.textContent = 'Please enter a valid real length in feet, inches, or both.';
       return;
     }
-    if (!Number.isFinite(factor) || factor <= 0) {
+    if (!scale) {
       out.textContent = 'Please enter a valid scale.';
       return;
     }
 
-    const planInches = (feet + inches / 12) / factor;
+    const planInches = (feet.numeric + inches.numeric / 12) / scale.factor;
     const denominator = roundingDenominator();
-    const ticks = Math.round(planInches * denominator);
-    if (!Number.isSafeInteger(ticks)) {
+    const totalInches = feet.numerator * 12n * inches.denominator + inches.numerator * feet.denominator;
+    const ticks = roundTicks(
+      totalInches * scale.denominator,
+      feet.denominator * inches.denominator * 12n * scale.numerator,
+      denominator
+    );
+    if (!Number.isFinite(planInches) || !Number.isSafeInteger(ticks)) {
       out.textContent = 'The result is too large for the selected rounding.';
       return;
     }
