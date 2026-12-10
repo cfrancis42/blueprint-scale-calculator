@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "sbc-006-bp": false
+      "sbc-006-bp": false,
+      "sbc-012-support": false
     }
   }
 }

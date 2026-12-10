@@ -144,7 +144,13 @@ def verify(page):
                     f"Inches as fraction (approx): {formatted_inches(rounded)} in",
                 )
 
-    expect(page.get_by_text("All scales are free, including custom scales.")).to_be_visible()
+    support = page.get_by_role("region", name="Support this calculator")
+    expect(support.get_by_role("heading", name="Support this calculator")).to_be_visible()
+    expect(support).to_contain_text("One-time support is optional and unlocks no features.")
+    expect(support).to_contain_text("$1, $3, $5, or an amount you choose.")
+    expect(support).to_contain_text("Checkout is currently unavailable.")
+    assert support.locator("a, button, input, form, iframe, [tabindex]").count() == 0
+    assert page.get_by_text("All scales are free", exact=False).count() == 0
     assert page.locator("a[href*='stripe.com'], #restore").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
