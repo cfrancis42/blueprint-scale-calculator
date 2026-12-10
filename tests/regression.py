@@ -1,4 +1,5 @@
 """Run with Python Playwright and Chromium. Set CHROMIUM_BIN for system Chromium."""
+import json
 import os
 from fractions import Fraction
 from pathlib import Path
@@ -41,6 +42,12 @@ def verify(page):
 
     def choose_rounding(value):
         field("rounding").select_option(value)
+
+    support = page.get_by_role("region", name="Tip for using this calculator")
+    expect(support).to_be_hidden()
+    forward("2abc", "Please enter a valid plan measurement")
+    reverse("", "", "Please enter a valid real length")
+    expect(support).to_be_hidden()
 
     # One inch on paper and two feet in the field, across all six presets.
     for preset, expected_feet, expected_inches in [
@@ -144,10 +151,9 @@ def verify(page):
                     f"Inches as fraction (approx): {formatted_inches(rounded)} in",
                 )
 
-    support = page.get_by_role("region", name="Support this calculator")
-    expect(support.get_by_role("heading", name="Support this calculator")).to_be_visible()
-    expect(support).to_contain_text("One-time support is optional and unlocks no features.")
-    expect(support).to_contain_text("$1, $3, $5, or an amount you choose.")
+    support = page.get_by_role("region", name="Tip for using this calculator")
+    expect(support.get_by_role("heading", name="Tip for using this calculator")).to_be_visible()
+    expect(support).to_contain_text("A one-time tip is optional and unlocks no features.")
     expect(support).to_contain_text("Checkout is currently unavailable.")
     assert support.locator("a, button, input, form, iframe, [tabindex]").count() == 0
     assert page.get_by_text("All scales are free", exact=False).count() == 0
@@ -155,9 +161,69 @@ def verify(page):
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
 
+def verify_tip_checkout(browser):
+    links = [f"https://buy.stripe.com/test_Fixture{i}" for i in range(4)]
+    labels = ["$1 USD", "$3 USD", "$5 USD", "Other amount (USD)"]
+    local = "http://127.0.0.1/"
+    cases = [
+        (local, links, True),
+        ("https://blueprint.test/", links, False),
+        (local, [*links[:3], "https://buy.stripe.com/liveFixture"], False),
+        (local, [links[0]] * 4, False),
+        (local, [*links[:3], "https://buy.stripe.com.evil.test/test_Other"], False),
+    ]
+    for origin, config, enabled in cases:
+        html = HTML.replace("const testTipLinks = null;", "const testTipLinks = " + json.dumps(config) + ";")
+        seen = []
+        unexpected = []
+        with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
+
+            def route(request):
+                url = request.request.url
+                if url == origin:
+                    request.fulfill(body=html, content_type="text/html")
+                elif enabled and request.request.is_navigation_request() and url in links:
+                    seen.append(url)
+                    request.fulfill(body="<h1>Simulated test checkout</h1>", content_type="text/html")
+                else:
+                    unexpected.append(url)
+                    request.abort()
+
+            context.route("**/*", route)
+            page = context.new_page()
+            page.goto(origin)
+            support = page.get_by_role("region", name="Tip for using this calculator")
+            expect(support).to_be_hidden()
+            page.locator("#realFeet").fill("2")
+            page.locator("#btnRealToPlan").click()
+            expect(support).to_be_visible()
+            assert seen == []
+            if not enabled:
+                expect(support).to_contain_text("Checkout is currently unavailable.")
+                expect(support.get_by_role("link")).to_have_count(0)
+                assert not unexpected, unexpected
+                continue
+
+            expect(support).to_contain_text("Test checkout only. No real payments.")
+            for label, url in zip(labels, links):
+                link = support.get_by_role("link", name=f"Test tip: {label}", exact=True)
+                link.focus()
+                expect(link).to_be_focused()
+                link.press("Enter")
+                expect(page).to_have_url(url)
+                expect(page.get_by_role("heading")).to_have_text("Simulated test checkout")
+                page.go_back()
+                page.locator("#btnExample").click()
+                expect(page.locator("#outPlanToReal")).to_contain_text("2′-3″")
+            assert seen == links
+            assert not unexpected, unexpected
+    print("Passed local-only tip link and simulated checkout fixtures")
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
+        verify_tip_checkout(browser)
         for width, height in ((320, 640), (390, 844), (1280, 900)):
             mobile = width < 500
             with browser.new_context(
