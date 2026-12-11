@@ -77,7 +77,7 @@
     border-color: rgba(191, 219, 254, 0.9);
   }
 
-  .card h3 {
+  .card h2 {
     margin-top: 0;
     margin-bottom: 8px;
     font-size: 1.05rem;
@@ -178,7 +178,7 @@
     padding-top: 4px;
   }
 
-  .card h4 {
+  .card h3 {
     margin: 0 0 4px;
     font-size: 0.96rem;
   }
@@ -198,22 +198,96 @@
       border-radius: 12px;
     }
   }
+
+  .support-trigger,
+  .tip-options a {
+    color: #004db7;
+    text-underline-offset: 0.2em;
+  }
+
+  .support-trigger {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .support-dialog {
+    width: min(28rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    padding: 1rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    color: var(--text-main);
+    background: var(--card-bg);
+    overflow: auto;
+  }
+
+  .support-dialog::backdrop {
+    background: rgb(17 24 39 / 55%);
+  }
+
+  .support-dialog header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    text-align: left;
+    padding: 0;
+  }
+
+  .support-dialog h2 {
+    margin: 0;
+    font-size: 1.2rem;
+  }
+
+  .support-dialog button,
+  .tip-options a {
+    min-height: 44px;
+  }
+
+  .support-dialog header button {
+    width: 44px;
+    flex: 0 0 44px;
+    font-size: 1.25rem;
+  }
+
+  .tip-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0;
+    list-style: none;
+    text-align: center;
+  }
+
+  .tip-options a {
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    border-radius: 0.5rem;
+  }
+
+  .support-dialog :focus-visible,
+  .support-trigger:focus-visible {
+    outline: 2px solid #004db7;
+    outline-offset: 2px;
+  }
 </style>
 </head>
 <body>
   <header>
     <h1>Blueprint Scale Calculator</h1>
-    <p class="sub">All scales are free, including custom scales.</p>
+    <p class="sub">Convert between drawing measurements and actual sizes.</p>
   </header>
 
-  <div class="wrap">
+  <main class="wrap">
 
     <!-- SCALE -->
     <div class="card">
-      <h3>Scale</h3>
+      <h2>Scale</h2>
       <div class="grid">
         <div>
-          <label for="scalePreset">Preset (X″ on plan = Y′ real)</label>
+          <label for="scalePreset">Preset scale</label>
           <select id="scalePreset">
             <option value="0.125,1">1/8″ = 1′</option>
             <option value="0.1875,1">3/16″ = 1′</option>
@@ -226,11 +300,11 @@
 
           <div class="grid" style="margin-top:10px;">
             <div>
-              <label for="scaleInches">X inches on plan</label>
+              <label for="scaleInches">Drawing (inches)</label>
               <input id="scaleInches" placeholder='e.g., 1/4' value="1/4" />
             </div>
             <div>
-              <label for="scaleFeet">Y feet in real life</label>
+              <label for="scaleFeet">Actual Size (feet)</label>
               <input id="scaleFeet" placeholder="e.g., 1" value="1" />
             </div>
           </div>
@@ -254,16 +328,16 @@
 
     <!-- PLAN → REAL -->
     <div class="card">
-      <h3>Plan ➜ Real</h3>
+      <h2>Drawing → Actual Size</h2>
       <div class="grid">
         <div>
-          <label for="planInches">Blueprint measurement (inches)</label>
-          <input id="planInches" placeholder='e.g., 9/16, 1 3/8, or 2.5' />
-          <div class="hint">Enter inches only.</div>
+          <label for="planInches">Drawing measurement (inches)</label>
+          <input id="planInches" aria-describedby="drawingHint" placeholder='e.g., 9/16, 1 3/8, or 2.5' />
+          <div class="hint" id="drawingHint">Enter the drawing measurement in inches.</div>
         </div>
       </div>
       <div class="btns" style="margin-top:10px;">
-        <button class="primary" id="btnPlanToReal">Convert to Real Size</button>
+        <button class="primary" id="btnPlanToReal">Convert to Actual Size</button>
         <button class="secondary" id="btnExample">Try 9/16″ at 1/4″ = 1′</button>
       </div>
       <div class="output" role="status" id="outPlanToReal" style="margin-top:12px;">Result will appear here…</div>
@@ -271,31 +345,31 @@
 
     <!-- REAL → PLAN -->
     <div class="card">
-      <h3>Real ➜ Plan</h3>
+      <h2>Actual Size → Drawing</h2>
       <div class="grid">
         <div>
-          <label for="realFeet">Real length (feet)</label>
-          <input id="realFeet" placeholder="e.g., 2" />
+          <label for="realFeet">Actual size (feet)</label>
+          <input id="realFeet" aria-describedby="actualHint" placeholder="e.g., 2" />
         </div>
         <div>
-          <label for="realInches">Real length (inches)</label>
-          <input id="realInches" placeholder='e.g., 3 or 3/4 or 3.5' />
-          <div class="hint">Enter feet, inches, or both.</div>
+          <label for="realInches">Actual size (inches)</label>
+          <input id="realInches" aria-describedby="actualHint" placeholder='e.g., 3 or 3/4 or 3.5' />
+          <div class="hint" id="actualHint">Enter the actual size in feet, inches, or both.</div>
         </div>
       </div>
       <div class="btns" style="margin-top:10px;">
-        <button class="primary" id="btnRealToPlan">Convert to Plan Size</button>
+        <button class="primary" id="btnRealToPlan">Convert to Drawing Size</button>
       </div>
       <div class="output" role="status" id="outRealToPlan" style="margin-top:12px;">Result will appear here…</div>
     </div>
 <!-- HELP / INFO -->
     <div class="card">
-      <h3>Help / Info</h3>
+      <h2>Help / Info</h2>
       <p class="hint"><strong>Add to Home Screen</strong></p>
 
       <div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:6px;">
         <div>
-          <h4 style="margin:0 0 4px;font-size:1rem;">iPhone (Safari)</h4>
+          <h3 style="margin:0 0 4px;font-size:1rem;">iPhone (Safari)</h3>
           <ol style="margin:0;padding-left:20px;font-size:0.95rem;">
             <li>Tap the <strong>Share</strong> icon</li>
             <li>Select <strong>Add to Home Screen</strong></li>
@@ -304,7 +378,7 @@
         </div>
 
         <div>
-          <h4 style="margin:0 0 4px;font-size:1rem;">Android (Chrome)</h4>
+          <h3 style="margin:0 0 4px;font-size:1rem;">Android (Chrome)</h3>
           <ol style="margin:0;padding-left:20px;font-size:0.95rem;">
             <li>Tap the <strong>⋮</strong> menu</li>
             <li>Choose <strong>Add to Home screen</strong></li>
@@ -318,10 +392,26 @@
     <div class="card">
       <div class="footer">
         <p><small>© 2025 This app is provided as-is.</small></p>
+        <a class="support-trigger" id="supportLink" href="#supportDialog" aria-haspopup="dialog">Support this calculator</a>
       </div>
     </div>
 
-  </div>
+  </main>
+
+  <dialog class="support-dialog" id="supportDialog" aria-labelledby="supportHeading" aria-describedby="supportDescription">
+    <header>
+      <h2 id="supportHeading">Support this calculator</h2>
+      <button type="button" id="supportClose" aria-label="Close support" autofocus>×</button>
+    </header>
+    <p id="supportDescription">Leave an optional one-time tip for using the calculator.</p>
+    <ul class="tip-options" aria-label="Tip amounts in US dollars">
+      <li data-tip="1">$1</li>
+      <li data-tip="2">$2</li>
+      <li data-tip="3">$3</li>
+    </ul>
+    <p id="checkoutStatus">Checkout is currently unavailable.</p>
+    <button type="button" id="supportLater">Maybe later</button>
+  </dialog>
 
 <script>
   const byId = (id) => document.getElementById(id);
@@ -329,6 +419,66 @@
   const scaleInches = byId('scaleInches');
   const scaleFeet = byId('scaleFeet');
   const rounding = byId('rounding');
+
+  const supportDialog = byId('supportDialog');
+  const supportLink = byId('supportLink');
+  const supportCooldownMs = 7 * 24 * 60 * 60 * 1000;
+  const supportStorageKey = 'blueprint:last-support-prompt';
+  let supportOpenedThisVisit = false;
+  let supportOpener;
+
+  // Use verified Stripe test URLs only in an untracked HTTP loopback copy.
+  const testTipLinks = null;
+  const tipOptions = [...document.querySelectorAll('[data-tip]')];
+  const testPaymentLink = /^https:\/\/buy\.stripe\.com\/test_[A-Za-z0-9]+$/;
+  if (location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname) &&
+      Array.isArray(testTipLinks) && testTipLinks.length === tipOptions.length &&
+      new Set(testTipLinks).size === tipOptions.length &&
+      testTipLinks.every((url) => typeof url === 'string' && url.trim() === url && testPaymentLink.test(url))) {
+    tipOptions.forEach((option, index) => {
+      const link = document.createElement('a');
+      link.href = testTipLinks[index];
+      link.textContent = option.textContent;
+      link.setAttribute('aria-label', `Test tip: ${option.textContent} USD`);
+      option.replaceChildren(link);
+    });
+    byId('checkoutStatus').textContent = 'Test checkout only. No real payments.';
+  }
+
+  function showSupport(opener) {
+    supportOpener = opener;
+    supportDialog.showModal();
+    supportOpenedThisVisit = true;
+  }
+
+  function maybeShowSupport(opener) {
+    if (supportOpenedThisVisit) return;
+    supportOpenedThisVisit = true;
+    const now = Date.now();
+    try {
+      const lastPrompt = Number(localStorage.getItem(supportStorageKey));
+      if (lastPrompt > 0 && now - lastPrompt < supportCooldownMs) return;
+      localStorage.setItem(supportStorageKey, String(now));
+    } catch {
+      // Without durable storage, keep the automatic prompt off and manual access available.
+      return;
+    }
+    showSupport(opener);
+  }
+
+  supportLink.addEventListener('click', (event) => {
+    event.preventDefault();
+    showSupport(supportLink);
+    try {
+      localStorage.setItem(supportStorageKey, String(Date.now()));
+    } catch {
+      // Manual support remains available when storage is blocked.
+    }
+  });
+  byId('supportClose').addEventListener('click', () => supportDialog.close());
+  byId('supportLater').addEventListener('click', () => supportDialog.close());
+  supportDialog.addEventListener('close', () => supportOpener?.focus());
+
 
   // Keep the original numeric value for decimal output and an exact ratio
   // for rounding. Converting the ratio through Number can move a midpoint.
@@ -410,13 +560,13 @@
     return whole ? `${whole} ${fraction}` : fraction;
   }
 
-  function convertPlanToReal() {
+  function convertPlanToReal(event) {
     const planInches = parseMeasurement(byId('planInches').value);
     const scale = getScale();
     const out = byId('outPlanToReal');
 
     if (!planInches) {
-      out.textContent = 'Please enter a valid plan measurement in inches.';
+      out.textContent = 'Please enter a valid drawing measurement in inches.';
       return;
     }
     if (!scale) {
@@ -441,13 +591,14 @@
     const feet = Math.floor(ticks / ticksPerFoot);
     const inches = formatInches(ticks % ticksPerFoot, denominator);
     out.textContent =
-`REAL SIZE
+`ACTUAL SIZE
 • Feet & inches: ${feet}′-${inches}″
 • Decimal feet: ${realFeet.toFixed(4)} ft
 • Decimal inches: ${realInches.toFixed(2)} in`;
+    maybeShowSupport(event.currentTarget);
   }
 
-  function convertRealToPlan() {
+  function convertRealToPlan(event) {
     const feetInput = byId('realFeet').value.trim();
     const inchesInput = byId('realInches').value.trim();
     const zero = { numeric: 0, numerator: 0n, denominator: 1n };
@@ -457,7 +608,7 @@
     const out = byId('outRealToPlan');
 
     if ((!feetInput && !inchesInput) || !feet || !inches) {
-      out.textContent = 'Please enter a valid real length in feet, inches, or both.';
+      out.textContent = 'Please enter a valid actual size in feet, inches, or both.';
       return;
     }
     if (!scale) {
@@ -479,22 +630,23 @@
     }
 
     out.textContent =
-`PLAN SIZE
-• Inches on plan: ${planInches.toFixed(3)} in
+`DRAWING SIZE
+• Inches on the drawing: ${planInches.toFixed(3)} in
 • Inches as fraction (approx): ${formatInches(ticks, denominator)} in
-• Decimal feet on plan: ${(planInches / 12).toFixed(4)} ft`;
+• Decimal feet on the drawing: ${(planInches / 12).toFixed(4)} ft`;
+    maybeShowSupport(event.currentTarget);
   }
 
   syncScaleInputs();
   preset.addEventListener('change', syncScaleInputs);
   byId('btnPlanToReal').addEventListener('click', convertPlanToReal);
   byId('btnRealToPlan').addEventListener('click', convertRealToPlan);
-  byId('btnExample').addEventListener('click', () => {
+  byId('btnExample').addEventListener('click', (event) => {
     preset.value = '0.25,1';
     syncScaleInputs();
     byId('planInches').value = '9/16';
     rounding.value = '1/16';
-    convertPlanToReal();
+    convertPlanToReal(event);
   });
 </script>
 </body>
