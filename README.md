@@ -44,3 +44,10 @@ independently read the Checkout Session and PaymentIntent and verify non-live
 mode, paid/completed state, succeeded intent, and the exact USD amount.
 Use browser Back on a fresh session and verify it is unpaid with no
 PaymentIntent. [Stripe test data](https://docs.stripe.com/testing)
+
+## Live tipping draft
+
+The draft supports three fixed Stripe-hosted tip links on the exact Cloudflare
+production origin. The committed live configuration is empty pending live
+account read-back and explicit production approval. The loopback sandbox
+workflow above remains available. See the [verification report](docs/sbc-012/live-tipping-verification.md).

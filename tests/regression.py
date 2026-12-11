@@ -271,10 +271,68 @@ def verify_support(browser):
     print("Passed support dialog, cooldown, keyboard, storage, and intercepted sandbox checks")
 
 
+def verify_live_tips(browser):
+    production = "https://blueprint-scale-calculator.courtneyfrancis42.workers.dev/"
+    links = [f"https://buy.stripe.com/FixtureLive{i}" for i in range(1, 4)]
+    for origin, config, enabled in (
+        (production, links, True),
+        (production, None, False),
+        (production, links[:2], False),
+        (production, [links[0], links[0], links[2]], False),
+        (production, ["https://buy.stripe.com/test_Fixture1", *links[1:]], False),
+        (production, ["https://buy.stripe.com.invalid/Fixture1", *links[1:]], False),
+        (production, [links[0] + "?extra=1", *links[1:]], False),
+        (production.replace("https:", "http:"), links, False),
+        (production.replace(".dev/", ".dev.invalid/"), links, False),
+        (URL, links, False),
+        ("http://127.0.0.1/", links, False),
+    ):
+        markup = HTML.replace("const liveTipLinks = null;", f"const liveTipLinks = {json.dumps(config)};")
+        with browser.new_context(service_workers="block") as context:
+            seen = []
+
+            def route(request):
+                url = request.request.url
+                if url == origin:
+                    request.fulfill(body=markup, content_type="text/html")
+                else:
+                    seen.append(url)
+                    if url in links and request.request.is_navigation_request():
+                        request.fulfill(body="<h1>Simulated Stripe Checkout</h1>", content_type="text/html")
+                    else:
+                        request.abort()
+
+            context.route("**/*", route)
+            page = context.new_page()
+            page.goto(origin)
+            support = page.get_by_role("link", name="Support this calculator")
+            dialog = page.get_by_role("dialog")
+            support.click()
+            assert not seen
+            if enabled:
+                expect(dialog.get_by_text("Checkout opens on Stripe.")).to_be_visible()
+                for amount, url in enumerate(links, 1):
+                    tip = dialog.get_by_role("link", name=f"Tip: ${amount} USD")
+                    expect(tip).to_have_attribute("href", url)
+                    tip.click()
+                    expect(page.get_by_role("heading", name="Simulated Stripe Checkout")).to_be_visible()
+                    page.go_back()
+                    expect(support).to_be_visible()
+                    if not dialog.is_visible():
+                        support.click()
+                assert seen == links
+            else:
+                expect(dialog.get_by_role("link")).to_have_count(0)
+                expect(dialog.get_by_text("Checkout is currently unavailable.")).to_be_visible()
+                assert not seen
+    print("Passed origin gating, live link validation, and intercepted Checkout navigation")
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
         verify_support(browser)
+        verify_live_tips(browser)
         for width, height in ((320, 640), (390, 844), (1280, 900)):
             mobile = width < 500
             with browser.new_context(
