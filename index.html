@@ -429,20 +429,31 @@
 
   // Use verified Stripe test URLs only in an untracked HTTP loopback copy.
   const testTipLinks = null;
+  const liveTipLinks = [
+    'https://buy.stripe.com/5kQ14m7fU5938XIg343ZK00',
+    'https://buy.stripe.com/fZudR857McBva1M7wy3ZK01',
+    'https://buy.stripe.com/00w4gybwabxr3Do18a3ZK02',
+  ];
+  const isLoopback = location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname);
+  const isProduction = location.origin === 'https://blueprint-scale-calculator.courtneyfrancis42.workers.dev';
+  const tipLinks = isLoopback ? testTipLinks : isProduction ? liveTipLinks : null;
   const tipOptions = [...document.querySelectorAll('[data-tip]')];
-  const testPaymentLink = /^https:\/\/buy\.stripe\.com\/test_[A-Za-z0-9]+$/;
-  if (location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname) &&
-      Array.isArray(testTipLinks) && testTipLinks.length === tipOptions.length &&
-      new Set(testTipLinks).size === tipOptions.length &&
-      testTipLinks.every((url) => typeof url === 'string' && url.trim() === url && testPaymentLink.test(url))) {
+  const paymentLink = isLoopback
+    ? /^https:\/\/buy\.stripe\.com\/test_[A-Za-z0-9]+$/
+    : /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9]+$/;
+  if (Array.isArray(tipLinks) && tipLinks.length === tipOptions.length &&
+      new Set(tipLinks).size === tipOptions.length &&
+      tipLinks.every((url) => typeof url === 'string' && url.trim() === url && paymentLink.test(url))) {
     tipOptions.forEach((option, index) => {
       const link = document.createElement('a');
-      link.href = testTipLinks[index];
+      link.href = tipLinks[index];
       link.textContent = option.textContent;
-      link.setAttribute('aria-label', `Test tip: ${option.textContent} USD`);
+      link.setAttribute('aria-label', `${isLoopback ? 'Test tip' : 'Tip'}: ${option.textContent} USD`);
       option.replaceChildren(link);
     });
-    byId('checkoutStatus').textContent = 'Test checkout only. No real payments.';
+    byId('checkoutStatus').textContent = isLoopback
+      ? 'Test checkout only. No real payments.'
+      : 'Checkout opens on Stripe.';
   }
 
   function showSupport(opener) {

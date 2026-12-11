@@ -1,12 +1,19 @@
 """Run with Python Playwright and Chromium. Set CHROMIUM_BIN for system Chromium."""
 import json
 import os
+import re
 from fractions import Fraction
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 URL = "http://blueprint.test/"
+PRODUCTION_URL = "https://blueprint-scale-calculator.courtneyfrancis42.workers.dev/"
+APPROVED_LINKS = [
+    "https://buy.stripe.com/5kQ14m7fU5938XIg343ZK00",
+    "https://buy.stripe.com/fZudR857McBva1M7wy3ZK01",
+    "https://buy.stripe.com/00w4gybwabxr3Do18a3ZK02",
+]
 HTML = (Path(__file__).resolve().parents[1] / "index.html").read_text()
 
 
@@ -22,7 +29,7 @@ def formatted_inches(value):
     return f"{whole} {fraction}" if whole else fraction
 
 
-def verify(page):
+def verify(page, tip_count=0):
     def field(name):
         return page.locator(f"#{name}")
 
@@ -154,7 +161,8 @@ def verify(page):
     expect(page.get_by_role("dialog")).to_have_count(0)
     expect(page.get_by_role("link", name="Support this calculator")).to_be_visible()
     assert page.get_by_text("All scales are free", exact=False).count() == 0
-    assert page.locator("a[href*='stripe.com'], #restore").count() == 0
+    assert page.locator("a[href*='stripe.com']").count() == tip_count
+    assert page.locator("#restore").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
 
@@ -271,10 +279,148 @@ def verify_support(browser):
     print("Passed support dialog, cooldown, keyboard, storage, and intercepted sandbox checks")
 
 
+def verify_live_tips(browser):
+    production = PRODUCTION_URL
+    links = [f"https://buy.stripe.com/FixtureLive{i}" for i in range(1, 4)]
+    for origin, config, enabled in (
+        (production, links, True),
+        (production, None, False),
+        (production, links[:2], False),
+        (production, [links[0], links[0], links[2]], False),
+        (production, ["https://buy.stripe.com/test_Fixture1", *links[1:]], False),
+        (production, ["https://buy.stripe.com.invalid/Fixture1", *links[1:]], False),
+        (production, [links[0] + "?extra=1", *links[1:]], False),
+        (production.replace("https:", "http:"), links, False),
+        (production.replace(".dev/", ".dev.invalid/"), links, False),
+        (URL, links, False),
+        ("http://127.0.0.1/", links, False),
+    ):
+        markup, substitutions = re.subn(
+            r"const liveTipLinks = .*?;", f"const liveTipLinks = {json.dumps(config)};", HTML, flags=re.S
+        )
+        assert substitutions == 1
+        with browser.new_context(service_workers="block") as context:
+            seen = []
+
+            def route(request):
+                url = request.request.url
+                if url == origin:
+                    request.fulfill(body=markup, content_type="text/html")
+                else:
+                    seen.append(url)
+                    if url in links and request.request.is_navigation_request():
+                        request.fulfill(body="<h1>Simulated Stripe Checkout</h1>", content_type="text/html")
+                    else:
+                        request.abort()
+
+            context.route("**/*", route)
+            page = context.new_page()
+            page.goto(origin)
+            support = page.get_by_role("link", name="Support this calculator")
+            dialog = page.get_by_role("dialog")
+            support.click()
+            assert not seen
+            if enabled:
+                expect(dialog.get_by_text("Checkout opens on Stripe.")).to_be_visible()
+                for amount, url in enumerate(links, 1):
+                    tip = dialog.get_by_role("link", name=f"Tip: ${amount} USD")
+                    expect(tip).to_have_attribute("href", url)
+                    tip.click()
+                    expect(page.get_by_role("heading", name="Simulated Stripe Checkout")).to_be_visible()
+                    page.go_back()
+                    expect(support).to_be_visible()
+                    if not dialog.is_visible():
+                        support.click()
+                assert seen == links
+            else:
+                expect(dialog.get_by_role("link")).to_have_count(0)
+                expect(dialog.get_by_text("Checkout is currently unavailable.")).to_be_visible()
+                assert not seen
+    print("Passed origin gating, live link validation, and intercepted Checkout navigation")
+
+
+def verify_candidate(browser, package, axe_path):
+    public = package / "public"
+    markup = (public / "index.html").read_bytes()
+    assert markup == (Path(__file__).resolve().parents[1] / "index.html").read_bytes()
+    headers = dict(line.strip().split(": ", 1) for line in (public / "_headers").read_text().splitlines()[1:])
+    headers["Content-Type"] = "text/html; charset=utf-8"
+    missing_url = PRODUCTION_URL + "sbc-012-missing-fixture"
+    for width, height in ((320, 640), (390, 844), (1280, 900)):
+        with browser.new_context(
+            viewport={"width": width, "height": height},
+            is_mobile=width < 500, has_touch=width < 500, service_workers="block",
+        ) as context:
+            seen = []
+            unexpected = []
+            errors = []
+
+            def route(request):
+                url = request.request.url
+                if url == PRODUCTION_URL:
+                    request.fulfill(body=markup, headers=headers)
+                elif url == missing_url:
+                    request.fulfill(status=404, body=(public / "404.html").read_bytes(), headers=headers)
+                elif url in APPROVED_LINKS and request.request.is_navigation_request():
+                    seen.append(url)
+                    request.fulfill(body="<h1>Intercepted Stripe Checkout</h1>", content_type="text/html")
+                else:
+                    unexpected.append(url)
+                    request.abort()
+
+            context.route("**/*", route)
+            page = context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("console", lambda message: errors.append(message.text)
+                    if "Content Security Policy" in message.text else None)
+            page.goto(PRODUCTION_URL)
+            support = page.get_by_role("link", name="Support this calculator")
+            dialog = page.get_by_role("dialog", name="Support this calculator")
+            example = page.locator("#btnExample")
+            close = dialog.get_by_role("button", name="Close support")
+            expect(dialog).to_have_count(0)
+            page.evaluate(Path(axe_path).read_text())
+            assert not page.evaluate("async () => (await axe.run()).violations")
+            example.click()
+            expect(close).to_be_focused()
+            assert dialog.evaluate("d => d.getBoundingClientRect().bottom <= innerHeight && d.scrollWidth <= d.clientWidth")
+            assert not page.evaluate("async () => (await axe.run()).violations")
+            page.keyboard.press("Tab")
+            expect(dialog.get_by_role("link", name="Tip: $1 USD")).to_be_focused()
+            page.keyboard.press("Escape")
+            expect(example).to_be_focused()
+            page.reload()
+            example.click()
+            expect(dialog).to_have_count(0)
+            verify(page, tip_count=len(APPROVED_LINKS))
+            support.click()
+            dialog.get_by_role("button", name="Maybe later").click()
+            expect(support).to_be_focused()
+            assert not seen
+            for amount, url in enumerate(APPROVED_LINKS, 1):
+                support.click()
+                tip = dialog.get_by_role("link", name=f"Tip: ${amount} USD")
+                expect(tip).to_have_attribute("href", url)
+                tip.press("Enter")
+                expect(page.get_by_role("heading", name="Intercepted Stripe Checkout")).to_be_visible()
+                page.go_back()
+                expect(support).to_be_visible()
+                if dialog.is_visible():
+                    close.click()
+            response = page.goto(missing_url)
+            assert response.status == 404 and response.body() == (public / "404.html").read_bytes()
+            assert seen == APPROVED_LINKS and not unexpected and not errors, (seen, unexpected, errors)
+            print(f"Passed exact candidate, CSP, calculator, layout, axe, dismissal and Checkout at {width} × {height}")
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
         verify_support(browser)
+        verify_live_tips(browser)
+        if package := os.getenv("CLOUDFLARE_CANDIDATE"):
+            verify_candidate(browser, Path(package), os.environ["AXE_JS"])
+            return
         for width, height in ((320, 640), (390, 844), (1280, 900)):
             mobile = width < 500
             with browser.new_context(

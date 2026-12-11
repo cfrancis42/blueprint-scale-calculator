@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "sbc-006-bp": false,
       "sbc-012-support": false,
-      "sbc-012-support-modal": false
+      "sbc-012-support-modal": false,
+      "sbc-012-live-tipping": false
     }
   }
 }
