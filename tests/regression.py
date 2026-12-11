@@ -1,4 +1,5 @@
 """Run with Python Playwright and Chromium. Set CHROMIUM_BIN for system Chromium."""
+import json
 import os
 from fractions import Fraction
 from pathlib import Path
@@ -85,11 +86,11 @@ def verify(page):
     reverse("1 1/2", "", "0.375 in")
 
     for invalid in ("2abc", "-1", "-0 1/2", "1/0", "Infinity", "1e308", "9" * 400):
-        forward(invalid, "Please enter a valid plan measurement")
-        reverse(invalid, "6", "Please enter a valid real length")
-        reverse("1", invalid, "Please enter a valid real length")
-    forward("", "Please enter a valid plan measurement")
-    reverse(" ", "", "Please enter a valid real length")
+        forward(invalid, "Please enter a valid drawing measurement")
+        reverse(invalid, "6", "Please enter a valid actual size")
+        reverse("1", invalid, "Please enter a valid actual size")
+    forward("", "Please enter a valid drawing measurement")
+    reverse(" ", "", "Please enter a valid actual size")
     forward("9" * 308, "The result is too large")
     reverse("9" * 308, "", "The result is too large")
 
@@ -144,20 +145,132 @@ def verify(page):
                     f"Inches as fraction (approx): {formatted_inches(rounded)} in",
                 )
 
-    support = page.get_by_role("region", name="Support this calculator")
-    expect(support.get_by_role("heading", name="Support this calculator")).to_be_visible()
-    expect(support).to_contain_text("One-time support is optional and unlocks no features.")
-    expect(support).to_contain_text("$1, $3, $5, or an amount you choose.")
-    expect(support).to_contain_text("Checkout is currently unavailable.")
-    assert support.locator("a, button, input, form, iframe, [tabindex]").count() == 0
+    expect(page.get_by_role("heading", name="Drawing → Actual Size")).to_be_visible()
+    expect(page.get_by_role("heading", name="Actual Size → Drawing")).to_be_visible()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page.get_by_role("link", name="Support this calculator")).to_be_visible()
     assert page.get_by_text("All scales are free", exact=False).count() == 0
     assert page.locator("a[href*='stripe.com'], #restore").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
 
+def verify_support(browser):
+    storage_key = "blueprint:last-support-prompt"
+    loopback = "http://127.0.0.1/"
+    links = [f"https://buy.stripe.com/test_Fixture{i}" for i in range(1, 4)]
+
+    def context_for(origin, config=None, viewport=None):
+        markup = HTML.replace("const testTipLinks = null;", f"const testTipLinks = {json.dumps(config)};")
+        context = browser.new_context(viewport=viewport or {"width": 320, "height": 500})
+        seen = []
+
+        def route(request):
+            url = request.request.url
+            if url == origin:
+                request.fulfill(body=markup, content_type="text/html")
+            elif url in links and request.request.is_navigation_request():
+                seen.append(url)
+                request.fulfill(body="<h1>Simulated sandbox Checkout</h1>", content_type="text/html")
+            else:
+                request.abort()
+        context.route("**/*", route)
+        return context, seen
+
+    context, seen = context_for(loopback, links, {"width": 320, "height": 320})
+    with context:
+        page = context.new_page()
+        page.goto(loopback)
+        dialog = page.get_by_role("dialog", name="Support this calculator")
+        support = page.get_by_role("link", name="Support this calculator")
+        convert = page.locator("#btnRealToPlan")
+        close = page.get_by_role("button", name="Close support")
+        later = page.get_by_role("button", name="Maybe later")
+        expect(support).to_be_visible()
+        expect(dialog).to_have_count(0)
+        convert.click()
+        expect(dialog).to_have_count(0)
+        assert page.evaluate("(key) => localStorage.getItem(key)", storage_key) is None
+        page.locator("#realFeet").fill("2")
+        convert.click()
+        expect(dialog).to_be_visible()
+        expect(close).to_be_focused()
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        assert dialog.evaluate("d => d.getBoundingClientRect().bottom <= innerHeight && d.scrollWidth <= d.clientWidth")
+        page.keyboard.press("Tab")
+        expect(dialog.get_by_role("link", name="Test tip: $1 USD")).to_be_focused()
+        for _ in range(7):
+            page.keyboard.press("Tab")
+            assert page.evaluate("document.activeElement === document.body || document.activeElement.closest('dialog') !== null")
+        later.click()
+        expect(dialog).to_have_count(0)
+        expect(convert).to_be_focused()
+        convert.click()
+        expect(dialog).to_have_count(0)
+        page.reload()
+        page.locator("#btnExample").click()
+        expect(dialog).to_have_count(0)
+        support.focus()
+        page.keyboard.press("Enter")
+        expect(dialog).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        expect(support).to_be_focused()
+        support.click()
+        close.click()
+        expect(dialog).to_have_count(0)
+        expect(support).to_be_focused()
+        assert not seen
+
+        page.evaluate("(key) => localStorage.setItem(key, Date.now() - (7 * 86400000 - 3600000))", storage_key)
+        page.reload()
+        page.locator("#btnExample").click()
+        expect(dialog).to_have_count(0)
+        page.evaluate("(key) => localStorage.setItem(key, Date.now() - 7 * 86400000)", storage_key)
+        page.reload()
+        page.locator("#btnExample").click()
+        expect(dialog).to_be_visible()
+        close.click()
+        expect(page.locator("#btnExample")).to_be_focused()
+
+        for amount, url in enumerate(links, 1):
+            support.click()
+            tip = dialog.get_by_role("link", name=f"Test tip: ${amount} USD")
+            expect(tip).to_have_attribute("href", url)
+            tip.focus()
+            page.keyboard.press("Enter")
+            expect(page.get_by_role("heading", name="Simulated sandbox Checkout")).to_be_visible()
+            page.go_back()
+            expect(support).to_be_visible()
+        assert seen == links
+
+    for origin, invalid in (
+        (URL, links),
+        (loopback, None),
+        (loopback, [links[0], links[0], links[2]]),
+        (loopback, [links[0], "https://buy.stripe.com/live", links[2]]),
+        (loopback, [links[0], "https://buy.stripe.com.invalid/test_Fixture2", links[2]]),
+    ):
+        context, seen = context_for(origin, invalid)
+        with context:
+            page = context.new_page()
+            page.add_init_script("Object.defineProperty(window, 'localStorage', {get() { throw new Error('blocked'); }});")
+            page.goto(origin)
+            page.locator("#btnExample").click()
+            expect(page.get_by_role("dialog")).to_have_count(0)
+            expect(page.locator("#outPlanToReal")).to_contain_text("2′-3″")
+            page.get_by_role("link", name="Support this calculator").click()
+            dialog = page.get_by_role("dialog")
+            expect(dialog.get_by_role("link")).to_have_count(0)
+            expect(dialog.get_by_text("Checkout is currently unavailable.")).to_be_visible()
+            assert dialog.locator("[data-tip]").all_text_contents() == ["$1", "$2", "$3"]
+            assert not seen
+    print("Passed support dialog, cooldown, keyboard, storage, and intercepted sandbox checks")
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
+        verify_support(browser)
         for width, height in ((320, 640), (390, 844), (1280, 900)):
             mobile = width < 500
             with browser.new_context(
@@ -178,6 +291,7 @@ def main():
                 context.route("**/*", route)
                 page = context.new_page()
                 page.on("pageerror", lambda error: errors.append(str(error)))
+                page.add_init_script("localStorage.setItem('blueprint:last-support-prompt', Date.now())")
                 page.goto(URL)
                 verify(page)
                 assert not external_requests, external_requests
