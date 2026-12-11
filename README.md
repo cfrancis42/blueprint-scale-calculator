@@ -19,6 +19,9 @@ Run `python3 tests/regression.py` with Python Playwright and Chromium installed.
 Set `CHROMIUM_BIN` to use a system browser. The regression intercepts every
 Checkout request and uses synthetic URLs.
 
+[Desktop and mobile previews](docs/sbc-012/previews/README.md) show the
+payment-free draft and the sandbox fixture.
+
 If an approved release later packages this HTML for Cloudflare, regenerate the
 inline script CSP hash in `_headers` and the package checksums before review.
 Keep the existing production artifact and recorded rollback version as-is.
@@ -27,9 +30,9 @@ Keep the existing production artifact and recorded rollback version as-is.
 
 The existing $1 and $3 links can be reused after read-back confirms active
 one-time USD amounts, quantity one, `livemode: false`, and a Stripe
-`https://buy.stripe.com/test_…` URL. After approval of the new link's sandbox
-tax treatment, create a fixed $2.00 USD link with the same one-time test
-configuration and verify it by reading the link and line item.
+`https://buy.stripe.com/test_…` URL. The approved $2.00 link was created in the same sandbox with automatic tax
+disabled. The $1, $2 and $3 link amounts and non-live status were verified by
+reading the link and line item for each.
 
 In an untracked copy of `index.html`, set `testTipLinks` to the three verified
 links in $1, $2, $3 order. Serve that copy on HTTP loopback only, for example

@@ -77,7 +77,7 @@
     border-color: rgba(191, 219, 254, 0.9);
   }
 
-  .card h3 {
+  .card h2 {
     margin-top: 0;
     margin-bottom: 8px;
     font-size: 1.05rem;
@@ -178,7 +178,7 @@
     padding-top: 4px;
   }
 
-  .card h4 {
+  .card h3 {
     margin: 0 0 4px;
     font-size: 0.96rem;
   }
@@ -280,11 +280,11 @@
     <p class="sub">Convert between drawing measurements and actual sizes.</p>
   </header>
 
-  <div class="wrap">
+  <main class="wrap">
 
     <!-- SCALE -->
     <div class="card">
-      <h3>Scale</h3>
+      <h2>Scale</h2>
       <div class="grid">
         <div>
           <label for="scalePreset">Preset (X″ on the drawing = Y′ actual size)</label>
@@ -328,12 +328,12 @@
 
     <!-- PLAN → REAL -->
     <div class="card">
-      <h3>Drawing → Actual Size</h3>
+      <h2>Drawing → Actual Size</h2>
       <div class="grid">
         <div>
           <label for="planInches">Drawing measurement (inches)</label>
-          <input id="planInches" placeholder='e.g., 9/16, 1 3/8, or 2.5' />
-          <div class="hint">Enter the drawing measurement in inches.</div>
+          <input id="planInches" aria-describedby="drawingHint" placeholder='e.g., 9/16, 1 3/8, or 2.5' />
+          <div class="hint" id="drawingHint">Enter the drawing measurement in inches.</div>
         </div>
       </div>
       <div class="btns" style="margin-top:10px;">
@@ -345,16 +345,16 @@
 
     <!-- REAL → PLAN -->
     <div class="card">
-      <h3>Actual Size → Drawing</h3>
+      <h2>Actual Size → Drawing</h2>
       <div class="grid">
         <div>
           <label for="realFeet">Actual size (feet)</label>
-          <input id="realFeet" placeholder="e.g., 2" />
+          <input id="realFeet" aria-describedby="actualHint" placeholder="e.g., 2" />
         </div>
         <div>
           <label for="realInches">Actual size (inches)</label>
-          <input id="realInches" placeholder='e.g., 3 or 3/4 or 3.5' />
-          <div class="hint">Enter the actual size in feet, inches, or both.</div>
+          <input id="realInches" aria-describedby="actualHint" placeholder='e.g., 3 or 3/4 or 3.5' />
+          <div class="hint" id="actualHint">Enter the actual size in feet, inches, or both.</div>
         </div>
       </div>
       <div class="btns" style="margin-top:10px;">
@@ -364,12 +364,12 @@
     </div>
 <!-- HELP / INFO -->
     <div class="card">
-      <h3>Help / Info</h3>
+      <h2>Help / Info</h2>
       <p class="hint"><strong>Add to Home Screen</strong></p>
 
       <div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:6px;">
         <div>
-          <h4 style="margin:0 0 4px;font-size:1rem;">iPhone (Safari)</h4>
+          <h3 style="margin:0 0 4px;font-size:1rem;">iPhone (Safari)</h3>
           <ol style="margin:0;padding-left:20px;font-size:0.95rem;">
             <li>Tap the <strong>Share</strong> icon</li>
             <li>Select <strong>Add to Home Screen</strong></li>
@@ -378,7 +378,7 @@
         </div>
 
         <div>
-          <h4 style="margin:0 0 4px;font-size:1rem;">Android (Chrome)</h4>
+          <h3 style="margin:0 0 4px;font-size:1rem;">Android (Chrome)</h3>
           <ol style="margin:0;padding-left:20px;font-size:0.95rem;">
             <li>Tap the <strong>⋮</strong> menu</li>
             <li>Choose <strong>Add to Home screen</strong></li>
@@ -396,8 +396,7 @@
       </div>
     </div>
 
-  </div>
-
+  </main>
 
   <dialog class="support-dialog" id="supportDialog" aria-labelledby="supportHeading" aria-describedby="supportDescription">
     <header>
