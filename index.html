@@ -287,7 +287,7 @@
       <h2>Scale</h2>
       <div class="grid">
         <div>
-          <label for="scalePreset">Preset (X″ on the drawing = Y′ actual size)</label>
+          <label for="scalePreset">Preset scale</label>
           <select id="scalePreset">
             <option value="0.125,1">1/8″ = 1′</option>
             <option value="0.1875,1">3/16″ = 1′</option>
@@ -300,11 +300,11 @@
 
           <div class="grid" style="margin-top:10px;">
             <div>
-              <label for="scaleInches">X inches on the drawing</label>
+              <label for="scaleInches">Drawing (inches)</label>
               <input id="scaleInches" placeholder='e.g., 1/4' value="1/4" />
             </div>
             <div>
-              <label for="scaleFeet">Y feet at actual size</label>
+              <label for="scaleFeet">Actual Size (feet)</label>
               <input id="scaleFeet" placeholder="e.g., 1" value="1" />
             </div>
           </div>
@@ -422,7 +422,7 @@
 
   const supportDialog = byId('supportDialog');
   const supportLink = byId('supportLink');
-  const supportCooldownMs = 7 * 24 * 60 * 60 * 1000; // Proposed preview setting.
+  const supportCooldownMs = 7 * 24 * 60 * 60 * 1000;
   const supportStorageKey = 'blueprint:last-support-prompt';
   let supportOpenedThisVisit = false;
   let supportOpener;

@@ -43,6 +43,10 @@ def verify(page):
     def choose_rounding(value):
         field("rounding").select_option(value)
 
+    expect(page.get_by_label("Preset scale", exact=True)).to_have_count(1)
+    expect(page.get_by_label("Drawing (inches)", exact=True)).to_have_count(1)
+    expect(page.get_by_label("Actual Size (feet)", exact=True)).to_have_count(1)
+
     # One inch on paper and two feet in the field, across all six presets.
     for preset, expected_feet, expected_inches in [
         ("0.125", "8.0000", "0.250"),

@@ -9,8 +9,8 @@ The calculator starts from the verified payment-free Cloudflare release at
 PR #2 tip prototype and keeps its localhost-only test URL guard. The hosted
 draft cannot open Stripe Checkout.
 
-The automatic support prompt appears after a successful conversion and uses a
-proposed seven-day cooldown. Opening support manually is always available and
+The automatic support prompt appears after a successful conversion and uses the
+approved seven-day cooldown. Opening support manually is always available and
 restarts the cooldown. A browser that blocks storage retains manual support.
 
 ## Local verification
