@@ -429,8 +429,11 @@
 
   // Use verified Stripe test URLs only in an untracked HTTP loopback copy.
   const testTipLinks = null;
-  // Populate in $1, $2, $3 order after live Stripe read-back and production approval.
-  const liveTipLinks = null;
+  const liveTipLinks = [
+    'https://buy.stripe.com/5kQ14m7fU5938XIg343ZK00',
+    'https://buy.stripe.com/fZudR857McBva1M7wy3ZK01',
+    'https://buy.stripe.com/00w4gybwabxr3Do18a3ZK02',
+  ];
   const isLoopback = location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname);
   const isProduction = location.origin === 'https://blueprint-scale-calculator.courtneyfrancis42.workers.dev';
   const tipLinks = isLoopback ? testTipLinks : isProduction ? liveTipLinks : null;
