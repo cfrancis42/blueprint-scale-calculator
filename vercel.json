@@ -1,0 +1,9 @@
+{
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "https://blueprint-scale-calculator.courtneyfrancis42.workers.dev/",
+      "permanent": false
+    }
+  ]
+}
