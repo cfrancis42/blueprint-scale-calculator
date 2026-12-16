@@ -1,12 +1,16 @@
 """Run with Python Playwright and Chromium. Set CHROMIUM_BIN for system Chromium."""
 import os
+import json
+import mimetypes
 from fractions import Fraction
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 URL = "http://blueprint.test/"
-HTML = (Path(__file__).resolve().parents[1] / "index.html").read_text()
+ROOT = Path(__file__).resolve().parents[1]
+HTML = (ROOT / "index.html").read_text()
+ASSETS = {"site.webmanifest", "icons/favicon.png", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "fonts/caveat-brand.woff"}
 
 
 def fraction_input(value):
@@ -145,11 +149,28 @@ def verify(page):
                 )
 
     expect(page.get_by_text("All scales are free, including custom scales.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Simplified Scale")).to_be_visible()
+    assert page.locator(".brand-icon").evaluate("(i) => i.complete && i.naturalWidth === 512")
+    assert page.locator('link[rel="apple-touch-icon"]').get_attribute("href") == "icons/apple-touch-icon.png"
+    assert page.locator('link[rel="manifest"]').get_attribute("href") == "site.webmanifest"
+    assert page.locator('meta[name="apple-mobile-web-app-title"]').get_attribute("content") == "Simplified Scale"
     assert page.locator("a[href*='stripe.com'], #restore").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
 
 def main():
+    manifest = json.loads((ROOT / "site.webmanifest").read_text())
+    assert manifest["name"] == manifest["short_name"] == "Simplified Scale"
+    assert manifest["start_url"] == manifest["scope"] == "./"
+    assert manifest["display"] == "standalone"
+    assert [(icon["src"], icon["sizes"]) for icon in manifest["icons"]] == [
+        ("icons/icon-192.png", "192x192"), ("icons/icon-512.png", "512x512")
+    ]
+    for asset, size in (("icons/favicon.png", 32), ("icons/apple-touch-icon.png", 180),
+                        ("icons/icon-192.png", 192), ("icons/icon-512.png", 512)):
+        raw = (ROOT / asset).read_bytes()
+        assert raw[:8] == bytes.fromhex("89504e470d0a1a0a")
+        assert int.from_bytes(raw[16:20], "big") == int.from_bytes(raw[20:24], "big") == size
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"))
         for width, height in ((320, 640), (390, 844), (1280, 900)):
@@ -162,9 +183,16 @@ def main():
                 external_requests = []
                 errors = []
 
+                # Exercise both website root and GitHub Pages project prefix.
+                page_url = URL if width == 1280 else URL + "blueprint-scale-calculator/"
                 def route(request):
-                    if request.request.url == URL:
+                    url = request.request.url
+                    relative = url.removeprefix(page_url)
+                    if url == page_url:
                         request.fulfill(body=HTML, content_type="text/html")
+                    elif url.startswith(page_url) and relative in ASSETS:
+                        content_type = "application/manifest+json" if relative.endswith(".webmanifest") else mimetypes.guess_type(relative)[0]
+                        request.fulfill(path=ROOT / relative, content_type=content_type)
                     else:
                         external_requests.append(request.request.url)
                         request.abort()
@@ -172,8 +200,17 @@ def main():
                 context.route("**/*", route)
                 page = context.new_page()
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(URL)
+                page.goto(page_url)
+                page.evaluate("document.fonts.ready")
                 verify(page)
+                page.add_style_tag(content="html { font-size: 200%; }")
+                assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+                assert page.locator(".brand-copy").evaluate("(e) => e.scrollWidth <= e.clientWidth")
+                page.add_style_tag(content="html { font-size: 100%; }")
+                if os.getenv("SCREENSHOT_DIR"):
+                    screenshot_dir = Path(os.environ["SCREENSHOT_DIR"])
+                    screenshot_dir.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=screenshot_dir / f"scale-{width}.png", full_page=True)
                 assert not external_requests, external_requests
                 assert not errors, errors
                 print(f"Passed Blueprint regression fixtures at {width} × {height}")
